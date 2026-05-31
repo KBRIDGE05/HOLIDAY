@@ -370,7 +370,6 @@ footer a{color:var(--accent2);text-decoration:none;font-weight:700;}
 .country-tag.loading .holiday-mini{opacity:.55;}
 .country-tag.missing .holiday-mini{opacity:.65;}
 .country-tag.fallback{border-style:dashed;}
-.country-tag.fallback .holiday-mini::after{content:' · 보강';font-size:9px;opacity:.7;margin-left:2px;}
 .holiday-load-status{max-width:920px;margin:0 auto 12px;padding:0 16px;text-align:center;font-size:12px;color:#63758b;}
 @media(max-width:600px){.detail-backdrop{padding:14px;align-items:flex-end}.detail-modal{border-radius:18px 18px 0 0;max-height:82vh}.detail-row{grid-template-columns:76px 1fr}.country-tag .holiday-mini{display:block;margin-left:0;max-width:210px}.holiday-load-status{text-align:left}}
 
@@ -435,7 +434,7 @@ footer a{color:var(--accent2);text-decoration:none;font-weight:700;}
   <div class="legend-item"><div class="legend-dot" style="background:#f9a8d4"></div>중남미</div>
 </div>
 
-<div class="holiday-load-status" id="holidayLoadStatus">공휴일명은 무료 API 우선, 누락 항목은 직접 보강 데이터로 표시됩니다.</div>
+<div class="holiday-load-status" id="holidayLoadStatus">공휴일명은 내장 보강 데이터로 즉시 표시됩니다. 태그 클릭 시 상세 확인이 가능합니다.</div>
 <div class="all-months" id="allMonths"></div>
 
 
@@ -511,7 +510,12 @@ function getCont(c){return CONTINENT[c]||'기타';}
 function getClass(c){return CLASS_MAP[getCont(c)]||'other';}
 
 function buildTag(c, fullDate){
-  return `<button type="button" class="country-tag ${getClass(c)} loading" data-country="${escapeHtml(c)}" data-date="${fullDate}" title="${escapeHtml(c)} 공휴일명 보기"><span class="country-name">${escapeHtml(c)}</span><span class="holiday-mini">확인중</span></button>`;
+  const items = getFallbackHolidayItems(c, fullDate);
+  const label = formatHolidayLabel(items);
+  const itemData = items.length ? encodeURIComponent(JSON.stringify(items)) : '';
+  const source = items.length ? '직접 보강 데이터' : '미확인';
+  const extraClass = items.length ? 'fallback' : 'missing';
+  return `<button type="button" class="country-tag ${getClass(c)} ${extraClass}" data-country="${escapeHtml(c)}" data-date="${fullDate}" data-holiday-label="${escapeHtml(label)}" data-holiday-source="${source}" data-holiday-items="${itemData}" title="${escapeHtml(c)} · ${fullDate.replace(/-/g,'.')} · ${escapeHtml(label)}"><span class="country-name">${escapeHtml(c)}</span><span class="holiday-mini">${escapeHtml(label)}</span></button>`;
 }
 
 function filterC(arr){
@@ -625,37 +629,7 @@ async function getCountryHolidays(country,year){
 async function enrichHolidayNamesForVisible(){
   const tags=[...document.querySelectorAll('.country-tag')];
   if(!tags.length){ setLoadStatus('표시할 공휴일 국가가 없습니다.'); return; }
-  setLoadStatus(`공휴일명 확인 중 · ${tags.length}건`);
-  const groups=new Map();
-  tags.forEach(tag=>{
-    const country=tag.dataset.country;
-    const year=tag.dataset.date.slice(0,4);
-    const key=`${country}|${year}`;
-    if(!groups.has(key)) groups.set(key,{country,year,tags:[]});
-    groups.get(key).tags.push(tag);
-  });
-  let done=0, total=groups.size;
-  for(const group of groups.values()){
-    let holidays=null;
-    try{ holidays=await getCountryHolidays(group.country,group.year); }catch(e){ holidays=null; }
-    group.tags.forEach(tag=>{
-      const mini=tag.querySelector('.holiday-mini');
-      const resolved=resolveHolidayItems(group.country,tag.dataset.date,holidays);
-      const matched=resolved.items;
-      const label=formatHolidayLabel(matched);
-      tag.classList.remove('loading');
-      if(!matched.length) tag.classList.add('missing');
-      if(resolved.source==='직접 보강 데이터') tag.classList.add('fallback');
-      tag.dataset.holidayLabel=label;
-      tag.dataset.holidaySource=resolved.source;
-      tag.dataset.holidayItems=matched.length ? encodeURIComponent(JSON.stringify(matched)) : '';
-      if(mini) mini.textContent=label;
-      tag.title=`${tag.dataset.country} · ${tag.dataset.date.replace(/-/g,'.')} · ${label}`;
-    });
-    done++;
-    setLoadStatus(`공휴일명 반영 중 · ${done}/${total}개 국가 조회 완료`);
-  }
-  setLoadStatus('공휴일명 반영 완료 · 무료 API 미제공 항목은 직접 보강 데이터로 표시됩니다.');
+  setLoadStatus(`공휴일명 즉시 표시 완료 · ${tags.length}건`);
 }
 
 document.querySelectorAll('.filter-btn').forEach(btn=>{
@@ -720,7 +694,7 @@ async function showHolidayDetail(country,date){
       <div class="detail-row"><div class="detail-label">국가</div><div class="detail-value">${escapeHtml(country)}${code?` (${code})`:''}</div></div>
       <div class="detail-row"><div class="detail-label">날짜</div><div class="detail-value">${escapeHtml(dateText)}</div></div>
       <div class="holiday-list">${list}</div>
-      <div class="detail-note">표에 표시된 국가는 첨부파일 데이터를 기준으로 하며, 공휴일명은 무료 API를 우선 사용하고 누락 항목은 직접 보강 데이터로 표시합니다. ${noteExtra} 실제 선적·통관 마감은 현지 파트너, 선사, 항공사 일정과 함께 확인해 주세요.</div>
+      <div class="detail-note">표에 표시된 국가는 첨부파일 데이터를 기준으로 하며, 공휴일명은 빠른 조회를 위해 내장 보강 데이터로 우선 표시합니다. ${noteExtra} 실제 선적·통관 마감은 현지 파트너, 선사, 항공사 일정과 함께 확인해 주세요.</div>
     `);
   }
   if(preloaded){ const src=clicked?.dataset.holidaySource||'무료 API'; renderWithItems(preloaded, '', src); return; }
